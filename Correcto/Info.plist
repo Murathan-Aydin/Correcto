@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Mises à jour (Sparkle).
+	     SUFeedURL     : appcast.xml hébergé sur ma-dev.fr (dossier public/correcto du portfolio)
+	     SUPublicEDKey : clé publique ; la clé privée est dans le trousseau (compte « correcto »),
+	                     affichable avec : generate_keys -account correcto -p -->
+	<key>SUFeedURL</key>
+	<string>https://ma-dev.fr/correcto/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>uTHxWwfSRcS2JW4LzsAnxkBq8IJtqLT80TyU5WvfK3E=</string>
+	<key>SUEnableInstallerLauncherService</key>
+	<false/>
+</dict>
+</plist>
