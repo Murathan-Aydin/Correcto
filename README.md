@@ -1,6 +1,18 @@
-# Correcto
+<p align="center">
+  <img src="Correcto/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" width="128" alt="Icône de Correcto">
+</p>
 
-Correcteur et traducteur pour macOS, dans l'esprit de Reverso, 100 % local et sans quota.
+<h1 align="center">Correcto</h1>
+
+<p align="center">
+  <a href="https://github.com/Murathan-Aydin/Correcto/releases/latest/download/Correcto.dmg">
+    <img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Correcto.dmg-0A84FF?style=for-the-badge&logo=apple&logoColor=white" alt="Télécharger Correcto pour macOS">
+  </a>
+  <br>
+  <sub>macOS 26 ou plus récent · signé et notarisé par Apple</sub>
+</p>
+
+Correcteur et traducteur pour macOS, 100 % local et sans quota.
 Sélectionne du texte n'importe où, fais **⌘C deux fois** : un panneau s'ouvre pour corriger,
 reformuler ou traduire, puis **Remplacer** colle le résultat à la place de la sélection.
 
