@@ -28,6 +28,7 @@ private struct GeneralSettings: View {
     @AppStorage(Prefs.defaultTab) private var defaultTab = PanelTab.correction.rawValue
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @AppStorage(Prefs.showMenuBarIcon) private var showMenuBarIcon = true
+    @AppStorage(Prefs.animatePanel) private var animatePanel = true
     @State private var trusted = AXPermission.isTrusted
 
     var body: some View {
@@ -50,6 +51,7 @@ private struct GeneralSettings: View {
                 Picker("Onglet à l'ouverture", selection: $defaultTab) {
                     ForEach(PanelTab.allCases) { Text($0.title).tag($0.rawValue) }
                 }
+                Toggle("Animer l'ouverture du panneau", isOn: $animatePanel)
             }
 
             Section {

@@ -29,13 +29,22 @@ final class PanelController {
     private var clickMonitor: Any?
     private var escapeMonitor: Any?
     private var workspaceObservers: [NSObjectProtocol] = []
+    private var host: NSHostingView<PanelView>!
 
     init() {
-        let root = PanelView(model: model, onClose: { [weak self] in self?.close() })
-        let host = NSHostingView(rootView: root)
-        host.frame = NSRect(origin: .zero, size: PanelModel.compactSize)
-        host.autoresizingMask = [.width, .height]
-        panel.contentView = host
+        // Le contenu garde sa taille et reste collé à gauche dans un conteneur qui coupe
+        // ce qui dépasse : en élargissant la fenêtre, le panneau se dévoile de gauche à droite.
+        host = NSHostingView(rootView: PanelView(model: model, onClose: { [weak self] in self?.close() }))
+        let container = NSView(frame: NSRect(origin: .zero, size: PanelModel.compactSize))
+        container.clipsToBounds = true
+        // Coins arrondis aussi pendant l'ouverture, pas seulement une fois le panneau déployé.
+        container.wantsLayer = true
+        container.layer?.cornerRadius = 11
+        container.layer?.cornerCurve = .continuous
+        container.layer?.masksToBounds = true
+        container.addSubview(host)
+        panel.contentView = container
+        layoutHost()
 
         model.onReplace = { [weak self] text in
             guard let self else { return }
@@ -48,11 +57,48 @@ final class PanelController {
 
     func show(text: String, sourceApp: NSRunningApplication?, anchor: CGRect?) {
         model.load(text: text, sourceApp: sourceApp)
-        panel.setContentSize(model.size)
-        panel.setFrameOrigin(origin(for: anchor))
+        let target = NSRect(origin: origin(for: anchor), size: model.size)
+        installMonitors()
+
+        let animate = UserDefaults.standard.bool(forKey: Prefs.animatePanel)
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        guard animate else {
+            panel.alphaValue = 1
+            panel.setFrame(target, display: true)
+            layoutHost()
+            panel.orderFrontRegardless()
+            panel.makeKey()
+            return
+        }
+
+        // Ouverture : part tout petit depuis le coin haut gauche (près du pointeur),
+        // puis grandit en largeur et en hauteur jusqu'à sa taille. Il est déjà visible au départ.
+        let start = NSRect(x: target.minX, y: target.maxY - target.height * 0.12,
+                           width: target.width * 0.12, height: target.height * 0.12)
+        panel.alphaValue = 0.6
+        panel.setFrame(start, display: false)
+        layoutHost()
         panel.orderFrontRegardless()
         panel.makeKey()
-        installMonitors()
+        NSAnimationContext.runAnimationGroup { context in
+            // Départ lent (on voit le panneau naître), fin douce.
+            context.duration = 0.3
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.5, 0, 0.2, 1)
+            panel.animator().setFrame(target, display: true)
+            panel.animator().alphaValue = 1
+        } completionHandler: { [weak self] in
+            Task { @MainActor in self?.panel.invalidateShadow() }
+        }
+    }
+
+    /// Le contenu SwiftUI garde la taille du modèle, ancré en haut à gauche du conteneur.
+    private func layoutHost() {
+        // Collé en haut à gauche : si la fenêtre est plus petite (animation), le bas et la
+        // droite sont coupés, et la marge du bas s'ajuste quand la fenêtre grandit.
+        let size = model.size
+        let height = panel.contentView?.bounds.height ?? size.height
+        host.frame = NSRect(x: 0, y: height - size.height, width: size.width, height: size.height)
+        host.autoresizingMask = [.maxXMargin, .minYMargin]
     }
 
     func close() {
@@ -85,6 +131,7 @@ final class PanelController {
         frame.origin.x = min(max(frame.minX, visible.minX + 8), visible.maxX - size.width - 8)
         frame.origin.y = min(max(frame.minY, visible.minY + 8), visible.maxY - size.height - 8)
         panel.setFrame(frame, display: true)
+        layoutHost()
     }
 
     // MARK: - Fermeture (clic à l'extérieur, Échap, changement d'écran ou d'app)

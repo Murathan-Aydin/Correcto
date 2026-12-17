@@ -10,6 +10,7 @@ enum Prefs {
     static let engine = "engine"
     static let ollamaModel = "ollamaModel"
     static let showMenuBarIcon = "showMenuBarIcon"
+    static let animatePanel = "animatePanel"
 
     static func register() {
         UserDefaults.standard.register(defaults: [
@@ -21,6 +22,7 @@ enum Prefs {
             engine: EngineKind.appleIntelligence.rawValue,
             ollamaModel: "qwen3:4b",
             showMenuBarIcon: true,
+            animatePanel: true,
         ])
     }
 }
