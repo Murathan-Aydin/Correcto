@@ -69,6 +69,22 @@ struct AppleIntelligenceEngine: CorrectionEngine {
     static func preservingEdges(of original: String, in output: String) -> String {
         let leading = original.prefix { $0.isWhitespace }
         let trailing = String(original.reversed().prefix { $0.isWhitespace }.reversed())
-        return leading + output.trimmingCharacters(in: .whitespacesAndNewlines) + trailing
+        return leading + strippingPromptMarkers(output, original: original) + trailing
+    }
+
+    /// Le modèle recopie parfois l'enveloppe du prompt (« Texte : », « <<< », « >>> ») :
+    /// on la retire, sauf si elle faisait vraiment partie du texte d'origine.
+    static func strippingPromptMarkers(_ output: String, original: String) -> String {
+        var text = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !original.contains("Texte :"), text.hasPrefix("Texte :") {
+            text = String(text.dropFirst("Texte :".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if !original.contains("<<<"), text.hasPrefix("<<<") {
+            text = String(text.dropFirst(3)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if !original.contains(">>>"), text.hasSuffix(">>>") {
+            text = String(text.dropLast(3)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return text
     }
 }

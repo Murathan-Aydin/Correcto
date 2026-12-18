@@ -5,7 +5,7 @@ import SwiftUI
 final class FloatingPanel: NSPanel {
     init() {
         super.init(contentRect: NSRect(x: 0, y: 0, width: PanelModel.compactSize.width, height: PanelModel.compactSize.height),
-                   styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],
+                   styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView, .resizable],
                    backing: .buffered, defer: false)
         isFloatingPanel = true
         level = .floating
@@ -16,6 +16,7 @@ final class FloatingPanel: NSPanel {
         hasShadow = true
         // Reste sur le bureau (Space) où il a été ouvert, sans suivre l'utilisateur.
         collectionBehavior = [.fullScreenAuxiliary, .transient, .ignoresCycle]
+        minSize = PanelModel.minimumSize
     }
 
     override var canBecomeKey: Bool { true }
@@ -30,6 +31,11 @@ final class PanelController {
     private var escapeMonitor: Any?
     private var workspaceObservers: [NSObjectProtocol] = []
     private var host: NSHostingView<PanelView>!
+    /// Coin d'où part l'animation : celui qui touche la sélection (ou le pointeur).
+    private var growsUp = false
+    private var growsLeft = false
+    /// Vrai pendant l'animation d'ouverture : la taille de la fenêtre n'est pas celle voulue.
+    private var isAnimating = false
 
     init() {
         // Le contenu garde sa taille et reste collé à gauche dans un conteneur qui coupe
@@ -53,11 +59,21 @@ final class PanelController {
             Task { await TextReplacer.replace(with: text, in: app) }
         }
         model.onSizeChange = { [weak self] size in self?.resize(to: size) }
+
+        // Redimensionnement à la souris par les bords : le contenu suit et la taille est mémorisée.
+        NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: panel, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.panelDidResize() }
+        }
     }
 
     func show(text: String, sourceApp: NSRunningApplication?, anchor: CGRect?) {
         model.load(text: text, sourceApp: sourceApp)
-        let target = NSRect(origin: origin(for: anchor), size: model.size)
+        let reference = anchor ?? CGRect(origin: NSEvent.mouseLocation, size: .zero)
+        let target = NSRect(origin: origin(for: reference), size: model.size)
+        // Panneau au-dessus de la sélection : il grandit vers le haut. Repoussé à gauche
+        // par le bord de l'écran : il grandit vers la gauche.
+        growsUp = target.minY >= reference.maxY
+        growsLeft = target.minX < reference.minX - 1
         installMonitors()
 
         let animate = UserDefaults.standard.bool(forKey: Prefs.animatePanel)
@@ -71,10 +87,13 @@ final class PanelController {
             return
         }
 
-        // Ouverture : part tout petit depuis le coin haut gauche (près du pointeur),
+        // Ouverture : part tout petit depuis le coin le plus proche de la sélection,
         // puis grandit en largeur et en hauteur jusqu'à sa taille. Il est déjà visible au départ.
-        let start = NSRect(x: target.minX, y: target.maxY - target.height * 0.12,
-                           width: target.width * 0.12, height: target.height * 0.12)
+        let small = CGSize(width: target.width * 0.12, height: target.height * 0.12)
+        let start = NSRect(x: growsLeft ? target.maxX - small.width : target.minX,
+                           y: growsUp ? target.minY : target.maxY - small.height,
+                           width: small.width, height: small.height)
+        isAnimating = true
         panel.alphaValue = 0.6
         panel.setFrame(start, display: false)
         layoutHost()
@@ -87,18 +106,29 @@ final class PanelController {
             panel.animator().setFrame(target, display: true)
             panel.animator().alphaValue = 1
         } completionHandler: { [weak self] in
-            Task { @MainActor in self?.panel.invalidateShadow() }
+            Task { @MainActor in
+                self?.isAnimating = false
+                self?.panel.invalidateShadow()
+            }
         }
     }
 
-    /// Le contenu SwiftUI garde la taille du modèle, ancré en haut à gauche du conteneur.
+    /// Le contenu SwiftUI garde la taille du modèle, collé au coin d'où part l'animation :
+    /// tant que la fenêtre est plus petite, le reste est coupé, et les marges suivent sa croissance.
     private func layoutHost() {
-        // Collé en haut à gauche : si la fenêtre est plus petite (animation), le bas et la
-        // droite sont coupés, et la marge du bas s'ajuste quand la fenêtre grandit.
         let size = model.size
-        let height = panel.contentView?.bounds.height ?? size.height
-        host.frame = NSRect(x: 0, y: height - size.height, width: size.width, height: size.height)
-        host.autoresizingMask = [.maxXMargin, .minYMargin]
+        let bounds = panel.contentView?.bounds.size ?? size
+        host.frame = NSRect(x: growsLeft ? bounds.width - size.width : 0,
+                            y: growsUp ? 0 : bounds.height - size.height,
+                            width: size.width, height: size.height)
+        host.autoresizingMask = [growsLeft ? .minXMargin : .maxXMargin,
+                                 growsUp ? .maxYMargin : .minYMargin]
+    }
+
+    private func panelDidResize() {
+        guard !isAnimating, panel.inLiveResize else { return }
+        model.userResized(to: panel.frame.size)
+        layoutHost()
     }
 
     func close() {
@@ -109,9 +139,8 @@ final class PanelController {
 
     // MARK: - Position
 
-    private func origin(for anchor: CGRect?) -> CGPoint {
+    private func origin(for reference: CGRect) -> CGPoint {
         let size = model.size
-        let reference = anchor ?? CGRect(origin: NSEvent.mouseLocation, size: .zero)
         let screen = NSScreen.screens.first { $0.frame.contains(reference.origin) } ?? NSScreen.main
         let visible = screen?.visibleFrame ?? .zero
 

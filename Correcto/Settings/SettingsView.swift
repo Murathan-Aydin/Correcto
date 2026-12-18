@@ -2,6 +2,7 @@ import SwiftUI
 import KeyboardShortcuts
 import ServiceManagement
 import FoundationModels
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @ObservedObject var updater: Updater
@@ -14,6 +15,8 @@ struct SettingsView: View {
                 .tabItem { Label("Langues", systemImage: "globe") }
             EngineSettings()
                 .tabItem { Label("Moteur", systemImage: "cpu") }
+            ExceptionSettings()
+                .tabItem { Label("Exceptions", systemImage: "nosign") }
             UpdateSettings(updater: updater)
                 .tabItem { Label("Mises à jour", systemImage: "arrow.triangle.2.circlepath") }
         }
@@ -178,5 +181,82 @@ private struct UpdateSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+private struct ExceptionSettings: View {
+    @AppStorage(Prefs.personalWords) private var personalWords = ""
+    @State private var excluded = ExcludedApps.bundleIDs
+
+    var body: some View {
+        Form {
+            Section {
+                TextEditor(text: $personalWords)
+                    .font(.body)
+                    .frame(height: 110)
+                    .scrollContentBackground(.hidden)
+            } header: {
+                Text("Dictionnaire personnel")
+            } footer: {
+                Text("Un mot par ligne. La correction ne les modifiera jamais : noms propres, marques, jargon…")
+            }
+
+            Section {
+                if excluded.isEmpty {
+                    Text("Aucune application exclue.").foregroundStyle(.secondary)
+                }
+                ForEach(excluded, id: \.self) { id in
+                    HStack {
+                        AppRow(bundleID: id)
+                        Spacer()
+                        Button {
+                            ExcludedApps.remove(id)
+                            excluded = ExcludedApps.bundleIDs
+                        } label: {
+                            Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .pointerStyle(.link)
+                        .help("Retirer")
+                    }
+                }
+                Button("Ajouter une application…") { chooseApp() }
+            } header: {
+                Text("Applications exclues")
+            } footer: {
+                Text("Le double ⌘C n'ouvre pas Correcto dans ces apps. Le raccourci personnalisé reste actif.")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func chooseApp() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Exclure"
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls {
+            if let id = Bundle(url: url)?.bundleIdentifier { ExcludedApps.add(id) }
+        }
+        excluded = ExcludedApps.bundleIDs
+    }
+}
+
+/// Icône et nom d'une app à partir de son bundle ID.
+private struct AppRow: View {
+    let bundleID: String
+
+    var body: some View {
+        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        HStack(spacing: 8) {
+            if let url {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                    .resizable()
+                    .frame(width: 20, height: 20)
+            }
+            Text(url.map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? bundleID)
+        }
     }
 }

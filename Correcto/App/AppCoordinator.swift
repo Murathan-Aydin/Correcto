@@ -17,6 +17,8 @@ final class AppCoordinator: ObservableObject {
 
     func start() {
         doubleCopy.onTrigger = { [weak self] text in
+            // Le double ⌘C est ignoré dans les apps exclues (le raccourci, lui, reste actif).
+            guard !ExcludedApps.contains(NSWorkspace.shared.frontmostApplication) else { return }
             self?.open(with: text)
         }
         doubleCopy.start()

@@ -46,7 +46,7 @@ enum Prompts {
         d'accentuation, de ponctuation et de majuscules.
         Ne reformule pas, ne change pas le style, ne traduis pas, n'ajoute ni ne retire d'idées.
         Conserve les retours à la ligne, les noms propres et les mots que tu ne connais pas.
-        Si le texte est déjà correct, renvoie-le à l'identique.\(lang)
+        Si le texte est déjà correct, renvoie-le à l'identique.\(lang)\(PersonalDictionary.instruction())
         """
     }
 
@@ -55,7 +55,7 @@ enum Prompts {
         return """
         Tu reformules des textes pour les rendre plus clairs, fluides et naturels, \
         sans fautes, en gardant exactement le même sens, le même ton et une longueur proche.
-        Ne traduis pas. Ne donne aucune explication.\(lang)
+        Ne traduis pas. Ne donne aucune explication.\(lang)\(PersonalDictionary.instruction())
         """
     }
 

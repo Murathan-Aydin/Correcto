@@ -28,7 +28,33 @@ final class PanelModel {
 
     static let compactSize = CGSize(width: 380, height: 210)
     static let expandedSize = CGSize(width: 640, height: 520)
-    var size: CGSize { isExpanded ? Self.expandedSize : Self.compactSize }
+    static let minimumSize = CGSize(width: 320, height: 170)
+
+    /// Tailles choisies à la souris, mémorisées séparément pour le mode compact et agrandi.
+    var compactSize = PanelModel.storedSize(Prefs.panelCompactSize) ?? PanelModel.compactSize
+    var expandedSize = PanelModel.storedSize(Prefs.panelExpandedSize) ?? PanelModel.expandedSize
+    var size: CGSize { isExpanded ? expandedSize : compactSize }
+
+    /// Appelé quand l'utilisateur redimensionne le panneau à la souris.
+    func userResized(to newSize: CGSize) {
+        guard newSize != size else { return }
+        if isExpanded {
+            expandedSize = newSize
+            Self.store(newSize, key: Prefs.panelExpandedSize)
+        } else {
+            compactSize = newSize
+            Self.store(newSize, key: Prefs.panelCompactSize)
+        }
+    }
+
+    private static func storedSize(_ key: String) -> CGSize? {
+        guard let values = UserDefaults.standard.array(forKey: key) as? [Double], values.count == 2 else { return nil }
+        return CGSize(width: max(values[0], minimumSize.width), height: max(values[1], minimumSize.height))
+    }
+
+    private static func store(_ size: CGSize, key: String) {
+        UserDefaults.standard.set([Double(size.width), Double(size.height)], forKey: key)
+    }
 
     // Traduction
     var sourceLanguageCode: String? = nil   // nil = détection automatique
@@ -84,7 +110,8 @@ final class PanelModel {
                     ? try await engine.rephrase(text, language: language)
                     : try await engine.correct(text, language: language)
                 guard !Task.isCancelled else { return }
-                correction = .done(CorrectionResult(original: text, corrected: output))
+                let kept = PersonalDictionary.restore(original: text, corrected: output)
+                correction = .done(CorrectionResult(original: text, corrected: kept))
             } catch {
                 guard !Task.isCancelled else { return }
                 correction = .failed(error.localizedDescription)

@@ -11,6 +11,10 @@ enum Prefs {
     static let ollamaModel = "ollamaModel"
     static let showMenuBarIcon = "showMenuBarIcon"
     static let animatePanel = "animatePanel"
+    static let personalWords = "personalWords"       // dictionnaire personnel, un mot par ligne
+    static let excludedApps = "excludedApps"         // bundle IDs où le double ⌘C est ignoré
+    static let panelCompactSize = "panelCompactSize" // tailles choisies à la souris
+    static let panelExpandedSize = "panelExpandedSize"
 
     static func register() {
         UserDefaults.standard.register(defaults: [
@@ -23,6 +27,8 @@ enum Prefs {
             ollamaModel: "qwen3:4b",
             showMenuBarIcon: true,
             animatePanel: true,
+            personalWords: "",
+            excludedApps: [String](),
         ])
     }
 }
