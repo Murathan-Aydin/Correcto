@@ -6,12 +6,6 @@ import FoundationModels
 struct AppleIntelligenceEngine: CorrectionEngine {
     var displayName: String { "Apple Intelligence" }
 
-    @Generable
-    struct Output {
-        @Guide(description: "Le texte final complet, sans guillemets ni commentaire.")
-        var text: String
-    }
-
     static var availabilityMessage: String? {
         switch SystemLanguageModel.default.availability {
         case .available:
@@ -40,28 +34,57 @@ struct AppleIntelligenceEngine: CorrectionEngine {
         try await run(text, instructions: Prompts.rephraseInstructions(language: language))
     }
 
+    /// Filtre de sécurité adapté à la correction/reformulation d'un texte fourni par l'utilisateur :
+    /// le filtre par défaut bloque à tort des textes anodins (adresses IP, vocabulaire technique…).
+    private static let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
+
     private func run(_ text: String, instructions: String) async throws -> String {
         if let message = Self.availabilityMessage { throw EngineError(message: message) }
 
-        let session = LanguageModelSession(instructions: instructions)
+        // Génération de texte simple (pas de @Generable) : le filtre permissif ne s'applique qu'à elle.
+        let session = LanguageModelSession(model: Self.model, instructions: instructions)
         do {
             let response = try await session.respond(
                 to: Prompts.userPrompt(text),
-                generating: Output.self,
                 options: GenerationOptions(samplingMode: .greedy)
             )
-            return Self.preservingEdges(of: text, in: response.content.text)
-        } catch let error as LanguageModelSession.GenerationError {
+            return Self.preservingEdges(of: text, in: response.content)
+        } catch {
+            throw Self.friendlyError(error)
+        }
+    }
+
+    /// Messages en français, que l'erreur vienne de l'ancienne API (macOS 26) ou de la nouvelle (macOS 27).
+    private static func friendlyError(_ error: Error) -> Error {
+        enum Kind { case tooLong, language, guardrail, refusal, other }
+        var kind = Kind.other
+        if let error = error as? LanguageModelSession.GenerationError {
             switch error {
-            case .exceededContextWindowSize:
-                throw EngineError(message: "Texte trop long pour le modèle local. Sélectionne un passage plus court.")
-            case .unsupportedLanguageOrLocale:
-                throw EngineError(message: "Cette langue n'est pas prise en charge par Apple Intelligence.")
-            case .guardrailViolation:
-                throw EngineError(message: "Apple Intelligence a refusé de traiter ce texte (filtre de sécurité).")
-            default:
-                throw EngineError(message: error.localizedDescription)
+            case .exceededContextWindowSize: kind = .tooLong
+            case .unsupportedLanguageOrLocale: kind = .language
+            case .guardrailViolation: kind = .guardrail
+            case .refusal: kind = .refusal
+            default: break
             }
+        }
+        if #available(macOS 27, *), let error = error as? LanguageModelError {
+            switch error {
+            case .contextSizeExceeded: kind = .tooLong
+            case .unsupportedLanguageOrLocale: kind = .language
+            case .guardrailViolation: kind = .guardrail
+            case .refusal: kind = .refusal
+            default: break
+            }
+        }
+        switch kind {
+        case .tooLong:
+            return EngineError(message: "Texte trop long pour le modèle local. Sélectionne un passage plus court.")
+        case .language:
+            return EngineError(message: "Cette langue n'est pas prise en charge par Apple Intelligence.")
+        case .guardrail, .refusal:
+            return EngineError(message: "Apple Intelligence a refusé ce texte (filtre de sécurité d'Apple). Essaie « Reformuler » ou le moteur Ollama.")
+        case .other:
+            return EngineError(message: error.localizedDescription)
         }
     }
 
